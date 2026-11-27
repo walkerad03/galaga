@@ -58,6 +58,8 @@ impl Decoder {
             (1, _, 3, _, 0) => load16::ld_nn_rp(p, cpu, bus),
             (1, _, 3, _, 1) => load16::ld_rp_nn_ind(p, cpu, bus),
             (1, _, 4, _, _) => general::neg(cpu),
+            (1, 1, 5, _, _) => call_ret::reti(cpu, bus),
+            (1, _, 5, _, _) => call_ret::retn(cpu, bus),
 
             (1, _, 6, _, _) => general::im_mode(y, cpu),
             (1, 0, 7, _, _) => load8::ld_i_a(cpu),
@@ -73,7 +75,6 @@ impl Decoder {
             (2, 6, 1, _, _) => exchange::cpir(cpu, bus),
             (2, 7, 1, _, _) => exchange::cpdr(cpu, bus),
 
-            // NOTE: These must be moved to input/output group.
             (2, 4, 2, _, _) => in_out::ini(cpu, bus),
             (2, 5, 2, _, _) => in_out::ind(cpu, bus),
             (2, 6, 2, _, _) => in_out::inir(cpu, bus),

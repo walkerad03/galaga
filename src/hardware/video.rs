@@ -102,8 +102,8 @@ impl Video for GalagaVideo {
         for row in 0..36 {
             for col in 0..28 {
                 let offset = Self::tilemap_offset(col, row);
-                let tile_idx = mem[0x8000 + offset] as usize;
-                let pal_idx = (mem[0x8400 + offset] & 0x3F) as usize;
+                let tile_idx = mem[offset] as usize;
+                let pal_idx = (mem[0x0400 + offset] & 0x3F) as usize;
                 let tile = &self.tiles[tile_idx];
 
                 for py in 0..8 {
@@ -121,12 +121,12 @@ impl Video for GalagaVideo {
 
         for s in (0..64).rev() {
             let offset = s * 2;
-            let attr0 = mem[0x8B80 + offset];
-            let attr1 = mem[0x8B80 + offset + 1];
-            let pos0 = mem[0x9380 + offset];
-            let pos1 = mem[0x9380 + offset + 1];
-            let ctrl0 = mem[0x9B80 + offset];
-            let ctrl1 = mem[0x9B80 + offset + 1];
+            let attr0 = mem[0x0B80 + offset];
+            let attr1 = mem[0x0B80 + offset + 1];
+            let pos0 = mem[0x1380 + offset];
+            let pos1 = mem[0x1380 + offset + 1];
+            let ctrl0 = mem[0x1B80 + offset];
+            let ctrl1 = mem[0x1B80 + offset + 1];
 
             let sprite_idx = (attr0 & 0x7F) as usize;
             let pal_idx = (attr1 & 0x3F) as usize;

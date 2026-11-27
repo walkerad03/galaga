@@ -9,6 +9,7 @@ pub trait Bus {
 pub trait Cpu {
     fn step<B: Bus>(&mut self, bus: &mut B) -> u32;
     fn interrupt<B: Bus>(&mut self, bus: &mut B, vector: u8) -> u32;
+    fn nmi<B: Bus>(&mut self, bus: &mut B) -> u32;
 }
 
 pub trait RomSet {

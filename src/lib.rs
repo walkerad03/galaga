@@ -5,7 +5,8 @@ use crate::{
         DebuggerRenderer, Emulator, Harness, HarnessConfig, InputEvent, KeyCode, VramCrtRenderer,
     },
     hardware::{
-        bus::GalagaBus,
+        bus::{CpuId, GalagaBus},
+        input::GalagaInput,
         machine::GalagaMachine,
         romset::GalagaRomSet,
         sound::GalagaSound,
@@ -25,7 +26,7 @@ const NATIVE_HEIGHT: u32 = 288;
 const CYCLES_PER_FRAME: u32 = 51_200;
 const CPU_CLOCK_HZ: f64 = 3_072_000.0;
 
-impl GalagaMachine<Z80, GalagaBus, GalagaVideo, GalagaSound> {
+impl GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo, GalagaSound> {
     pub fn new(debug_mode: bool) -> Self {
         let roms = GalagaRomSet::load_embedded();
 
@@ -33,7 +34,7 @@ impl GalagaMachine<Z80, GalagaBus, GalagaVideo, GalagaSound> {
             cpu1: Z80::new(),
             cpu2: Z80::new(),
             cpu3: Z80::new(),
-            bus: GalagaBus::new(&roms.program_1),
+            bus: GalagaBus::new(&roms, 48_000),
             video: GalagaVideo::new(&roms),
             sound: GalagaSound::new(&roms.sound_prom, 48_000),
             framebuffer: vec![0u8; 224 * 288 * 4],
@@ -50,13 +51,25 @@ impl GalagaMachine<Z80, GalagaBus, GalagaVideo, GalagaSound> {
 
     #[inline]
     fn single_step(&mut self) -> u32 {
-        let cycles = self.cpu1.step(&mut self.bus);
-        if cycles == 0 {
+        self.bus.active_cpu = CpuId::Main;
+        let cycles1 = self.cpu1.step(&mut self.bus);
+        if cycles1 == 0 {
             return 0;
         }
 
         self.total_steps += 1;
-        let mut step_cycles = cycles;
+        let mut step_cycles = cycles1;
+
+        if self.bus.sub_cpus_reset {
+            self.cpu2 = Z80::new();
+            self.cpu3 = Z80::new();
+        } else {
+            self.bus.active_cpu = CpuId::Sub;
+            self.cpu2.step(&mut self.bus);
+
+            self.bus.active_cpu = CpuId::Sound;
+            self.cpu3.step(&mut self.bus);
+        }
 
         if self.frame_cycles + step_cycles >= CYCLES_PER_FRAME {
             self.frame_cycles = (self.frame_cycles + step_cycles) - CYCLES_PER_FRAME;
@@ -65,27 +78,38 @@ impl GalagaMachine<Z80, GalagaBus, GalagaVideo, GalagaSound> {
             self.frame_cycles += step_cycles;
         }
 
-        if self.pending_vblank && self.bus.irq_enabled && self.cpu1.state.iff1 {
+        if self.pending_vblank {
             self.pending_vblank = false;
-            let vector = self.bus.irq_vector;
-            let irq_cycles = self.cpu1.interrupt(&mut self.bus, vector);
-            step_cycles += irq_cycles;
-            self.frame_cycles += irq_cycles;
+
+            if self.bus.irq_enable[CpuId::Main as usize] && self.cpu1.state.iff1 {
+                self.bus.active_cpu = CpuId::Main;
+                let irq_cycles = self.cpu1.interrupt(&mut self.bus, 0xFF);
+                step_cycles += irq_cycles;
+                self.frame_cycles += irq_cycles;
+            }
+
+            if !self.bus.sub_cpus_reset
+                && self.bus.irq_enable[CpuId::Sub as usize]
+                && self.cpu2.state.iff1
+            {
+                self.bus.active_cpu = CpuId::Sub;
+                self.cpu2.interrupt(&mut self.bus, 0xFF);
+            }
+
+            if !self.bus.sub_cpus_reset && self.bus.irq_enable[CpuId::Sound as usize] {
+                self.bus.active_cpu = CpuId::Sound;
+                self.cpu3.nmi(&mut self.bus);
+            }
         }
 
         self.total_cycles += step_cycles as u64;
-
-        self.sound.enabled = self.bus.sound_enabled;
-        for (offset, val) in self.bus.drain_sound_writes() {
-            self.sound.write_register(offset, val);
-        }
-        self.sound.step(step_cycles);
+        self.bus.sound.step(step_cycles);
 
         step_cycles
     }
 }
 
-impl Emulator for GalagaMachine<Z80, GalagaBus, GalagaVideo, GalagaSound> {
+impl Emulator for GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo, GalagaSound> {
     fn dimensions(&self) -> (u32, u32) {
         (NATIVE_WIDTH, NATIVE_HEIGHT)
     }
@@ -113,7 +137,7 @@ impl Emulator for GalagaMachine<Z80, GalagaBus, GalagaVideo, GalagaSound> {
             }
 
             self.video
-                .render_frame(&self.bus.data, &mut self.framebuffer);
+                .render_frame(&self.bus.shared_ram, &mut self.framebuffer);
         }
     }
 
@@ -124,13 +148,12 @@ impl Emulator for GalagaMachine<Z80, GalagaBus, GalagaVideo, GalagaSound> {
         };
 
         match key {
-            KeyCode::Up => self.bus.set_in0(0, pressed),
-            KeyCode::Left => self.bus.set_in0(1, pressed),
-            KeyCode::Right => self.bus.set_in0(2, pressed),
-            KeyCode::Down => self.bus.set_in0(3, pressed),
-            KeyCode::Coin => self.bus.set_in0(5, pressed),
-            KeyCode::P1 | KeyCode::Start => self.bus.set_in1(5, pressed),
-            KeyCode::P2 => self.bus.set_in1(6, pressed),
+            KeyCode::Left => self.bus.set_input(GalagaInput::Left, pressed),
+            KeyCode::Right => self.bus.set_input(GalagaInput::Right, pressed),
+            KeyCode::Up | KeyCode::Space => self.bus.set_input(GalagaInput::Fire, pressed),
+            KeyCode::Coin => self.bus.set_input(GalagaInput::Coin, pressed),
+            KeyCode::P1 | KeyCode::Start => self.bus.set_input(GalagaInput::Start1P, pressed),
+            KeyCode::P2 => self.bus.set_input(GalagaInput::Start2P, pressed),
             _ => (),
         }
     }

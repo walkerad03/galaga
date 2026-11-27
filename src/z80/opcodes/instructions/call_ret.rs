@@ -67,3 +67,29 @@ pub fn ret_cc<B: Bus>(y: u8, cpu: &mut CpuState, bus: &mut B) -> u32 {
         5
     }
 }
+
+#[inline]
+pub fn retn<B: Bus>(cpu: &mut CpuState, bus: &mut B) -> u32 {
+    let sp = cpu.regs.sp.read();
+    let lo = bus.mem_read(sp) as u16;
+    let hi = bus.mem_read(sp.wrapping_add(1)) as u16;
+
+    cpu.regs.sp.write(sp.wrapping_add(2));
+    cpu.regs.pc.write((hi << 8) | lo);
+    cpu.iff1 = cpu.iff2;
+
+    14
+}
+
+#[inline]
+pub fn reti<B: Bus>(cpu: &mut CpuState, bus: &mut B) -> u32 {
+    let sp = cpu.regs.sp.read();
+    let lo = bus.mem_read(sp) as u16;
+    let hi = bus.mem_read(sp.wrapping_add(1)) as u16;
+
+    cpu.regs.sp.write(sp.wrapping_add(2));
+    cpu.regs.pc.write((hi << 8) | lo);
+    cpu.iff1 = cpu.iff2;
+
+    14
+}

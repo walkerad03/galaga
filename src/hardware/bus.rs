@@ -1,149 +1,137 @@
-use crate::hardware::{memory::Z80MemoryLayout, traits::Bus};
+use std::cell::RefCell;
 
-pub struct GalagaBus {
-    pub data: [u8; 0x8000],
-    pub in0: u8,
-    pub in1: u8,
-    pub dip_switches: u8,
-    pub irq_enabled: bool,
-    pub sound_enabled: bool,
-    pub flip_screen: bool,
-    pub irq_vector: u8,
+use crate::hardware::{
+    input::{GalagaInput, Namco51xx},
+    romset::GalagaRomSet,
+    traits::{Bus, Sound},
+};
 
-    sound_writes: [(u16, u8); 32],
-    sound_write_count: usize,
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum CpuId {
+    Main = 0,
+    Sub = 1,
+    Sound = 2,
 }
 
-impl GalagaBus {
-    pub fn new(rom: &[u8]) -> Self {
-        let mut data = [0u8; 0x8000];
-        let len = rom.len().min(0x4000);
-        data[..len].copy_from_slice(&rom[..len]);
+pub struct GalagaBus<S: Sound> {
+    rom_main: [u8; 0x4000],
+    rom_sub: [u8; 0x1000],
+    rom_sound: [u8; 0x1000],
+    pub shared_ram: [u8; 0x2000],
+    pub active_cpu: CpuId,
+    pub irq_enable: [bool; 3],
+    pub sub_cpus_reset: bool,
+    pub starfield_regs: [u8; 8],
+    pub dip_a: u8,
+    pub dip_b: u8,
+    pub sound: S,
+    pending_irq: [Option<u8>; 3],
+    io_51xx: RefCell<Namco51xx>,
+}
+
+impl<S: Sound> GalagaBus<S> {
+    pub fn new(roms: &GalagaRomSet, sample_rate: u32) -> Self {
+        let mut rom_main = [0xFF; 0x4000];
+        rom_main.copy_from_slice(&roms.program_1[..0x4000]);
+
+        let mut rom_sub = [0xFF; 0x1000];
+        rom_sub.copy_from_slice(&roms.program_2[..0x1000]);
+
+        let mut rom_sound = [0xFF; 0x1000];
+        rom_sound.copy_from_slice(&roms.program_3[..0x1000]);
 
         Self {
-            data,
-            in0: 0xFF,
-            in1: 0xFF,
-            dip_switches: 0xC9,
-            irq_enabled: false,
-            sound_enabled: false,
-            flip_screen: false,
-            irq_vector: 0,
-            sound_writes: [(0, 0); 32],
-            sound_write_count: 0,
+            rom_main,
+            rom_sub,
+            rom_sound,
+            shared_ram: [0; 0x2000],
+            active_cpu: CpuId::Main,
+            irq_enable: [false; 3],
+            sub_cpus_reset: true,
+            starfield_regs: [0; 8],
+            dip_a: 0xFF,
+            dip_b: 0xFF,
+            sound: S::new(&roms.sound_prom, sample_rate),
+            pending_irq: [None; 3],
+            io_51xx: RefCell::new(Namco51xx::default()),
         }
     }
 
-    #[inline]
-    pub fn drain_sound_writes(&mut self) -> SoundWriteDrain<'_> {
-        let count = self.sound_write_count;
-        self.sound_write_count = 0;
-        SoundWriteDrain {
-            entries: &self.sound_writes[..count],
-            index: 0,
-        }
-    }
-
-    #[inline]
-    pub fn vram_chars(&self) -> &[u8] {
-        &self.data[0x4000..0x4400]
-    }
-
-    #[inline]
-    pub fn vram_colors(&self) -> &[u8] {
-        &self.data[0x4400..0x4800]
-    }
-
-    #[inline]
-    pub fn sprite_data(&self) -> &[u8] {
-        &self.data[0x4FF0..0x5000]
-    }
-
-    #[inline]
-    pub fn sprite_coords(&self) -> &[u8] {
-        &self.data[0x5060..0x5070]
-    }
-
-    #[inline]
-    pub fn set_in0(&mut self, bit: u8, pressed: bool) {
-        if pressed {
-            self.in0 &= !(1 << bit);
-        } else {
-            self.in0 |= 1 << bit;
-        }
-    }
-
-    #[inline]
-    pub fn set_in1(&mut self, bit: u8, pressed: bool) {
-        if pressed {
-            self.in1 &= !(1 << bit);
-        } else {
-            self.in1 |= 1 << bit;
+    pub fn set_input(&mut self, input: GalagaInput, pressed: bool) {
+        let mut io = self.io_51xx.borrow_mut();
+        match input {
+            GalagaInput::Left => io.left = pressed,
+            GalagaInput::Right => io.right = pressed,
+            GalagaInput::Fire => io.fire = pressed,
+            GalagaInput::Coin => io.coin = pressed,
+            GalagaInput::Start1P => io.start1 = pressed,
+            GalagaInput::Start2P => io.start2 = pressed,
         }
     }
 }
 
-impl Bus for GalagaBus {
+impl<S: Sound> Bus for GalagaBus<S> {
     fn mem_read(&self, addr: u16) -> u8 {
-        let masked = addr & 0x7FFF;
-        match masked {
-            a if Z80MemoryLayout::GAME_ROM.contains(&a)
-                | Z80MemoryLayout::VRAM_CHARS.contains(&a)
-                | Z80MemoryLayout::VRAM_COLORS.contains(&a)
-                | Z80MemoryLayout::RAM.contains(&a)
-                | Z80MemoryLayout::SPRITE_DATA.contains(&a) =>
-            {
-                self.data[masked as usize]
+        match addr {
+            // CPU Rom
+            0x0000..=0x0FFF => match self.active_cpu {
+                CpuId::Main => self.rom_main[addr as usize],
+                CpuId::Sub => self.rom_sub[addr as usize],
+                CpuId::Sound => self.rom_sound[addr as usize],
+            },
+            0x1000..=0x3FFF => match self.active_cpu {
+                CpuId::Main => self.rom_main[addr as usize],
+                _ => 0xFF,
+            },
+
+            // DIP Switches
+            0x6800..=0x6807 => {
+                let bit = (addr & 0x07) as u8;
+                let dsw_a_bit = (self.dip_a >> bit) & 1;
+                let dsw_b_bit = (self.dip_b >> bit) & 1;
+                (dsw_b_bit << 1) | dsw_a_bit
             }
 
-            a if Z80MemoryLayout::IN0_PORT.contains(&a) => self.in0,
-            a if Z80MemoryLayout::IN1_PORT.contains(&a) => self.in1,
-            a if Z80MemoryLayout::DIP_SWITCHES.contains(&a) => self.dip_switches,
+            // Namco 51XX / 54XX
+            0x7000 => self.io_51xx.borrow_mut().read_data(),
+            0x7100 => 0x00,
+
+            // Shared Video, Color, Work & Sprite RAM
+            0x8000..=0x9FFF => self.shared_ram[(addr - 0x8000) as usize],
+
             _ => 0xFF,
         }
     }
 
-    fn mem_write(&mut self, addr: u16, val: u8) {
-        let masked = addr & 0x7FFF;
-
-        match masked {
-            a if Z80MemoryLayout::GAME_ROM.contains(&a) => {}
-
-            a if Z80MemoryLayout::VRAM_CHARS.contains(&a)
-                || Z80MemoryLayout::VRAM_COLORS.contains(&a)
-                || Z80MemoryLayout::RAM.contains(&a)
-                || Z80MemoryLayout::SPRITE_DATA.contains(&a)
-                || Z80MemoryLayout::SPRITE_COORDINATES.contains(&a) =>
-            {
-                self.data[masked as usize] = val;
+    fn mem_write(&mut self, addr: u16, byte: u8) {
+        match addr {
+            // WSG Sound registers
+            0x6800..=0x681F => {
+                self.sound.write_register(addr - 0x6800, byte);
             }
 
-            a if Z80MemoryLayout::LATCH_BLOCK.contains(&a) => {
-                let bit = (val & 0x01) != 0;
-                match masked & 0x0007 {
-                    0 => self.irq_enabled = bit,
-                    1 => self.sound_enabled = bit,
-                    2 => { /* aux board enable */ }
-                    3 => self.flip_screen = bit,
-                    4 => { /* player 1 start light */ }
-                    5 => { /* player 2 start light */ }
-                    6 => { /* coin lockout */ }
-                    7 => { /* coin counter */ }
-                    _ => unreachable!(),
-                }
+            // Interrupt Enables & Sub-CPU Reset Latches
+            0x6820 => self.irq_enable[CpuId::Main as usize] = (byte & 1) != 0,
+            0x6821 => self.irq_enable[CpuId::Sub as usize] = (byte & 1) != 0,
+            0x6822 => self.irq_enable[CpuId::Sound as usize] = (byte & 1) != 0,
+            0x6823 => self.sub_cpus_reset = (byte & 1) == 0,
+
+            // Watchdog Reset
+            0x6830 => {}
+
+            // Namco 51XX / 54XX Commands
+            0x7000 => {
+                // TODO
+            }
+            0x7100 => self.io_51xx.borrow_mut().write_command(byte),
+
+            // Shared Video, Color, Work & Sprite RAM
+            0x8000..=0x9FFF => {
+                self.shared_ram[(addr - 0x8000) as usize] = byte;
             }
 
-            a if Z80MemoryLayout::WATCHDOG_RESET.contains(&a) => {
-                // Reset watchdog counter
-            }
-
-            a if Z80MemoryLayout::SOUND_REGISTERS.contains(&a) => {
-                self.data[masked as usize] = val;
-                let offset = masked - 0x5040;
-                if self.sound_write_count < self.sound_writes.len() {
-                    self.sound_writes[self.sound_write_count] = (offset, val);
-                    self.sound_write_count += 1;
-                }
+            0xA000..=0xA007 => {
+                self.starfield_regs[(addr - 0xA000) as usize] = byte;
             }
 
             _ => {}
@@ -154,18 +142,10 @@ impl Bus for GalagaBus {
         0xFF
     }
 
-    fn io_write(&mut self, port: u16, val: u8) {
-        if (port & 0xFF) == 0 {
-            self.irq_vector = val;
-        }
-    }
+    fn io_write(&mut self, _port: u16, _byte: u8) {}
 
     fn poll_irq(&mut self) -> Option<u8> {
-        if self.irq_enabled {
-            Some(self.irq_vector)
-        } else {
-            None
-        }
+        self.pending_irq[self.active_cpu as usize].take()
     }
 }
 

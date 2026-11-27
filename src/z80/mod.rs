@@ -104,4 +104,21 @@ impl Cpu for Z80 {
             _ => unreachable!(),
         }
     }
+
+    fn nmi<B: Bus>(&mut self, bus: &mut B) -> u32 {
+        self.state.halted = false;
+        self.state.iff2 = self.state.iff1;
+        self.state.iff1 = false;
+
+        let return_addr = self.state.regs.pc.read();
+        let sp = self.state.regs.sp.read().wrapping_sub(2);
+
+        self.state.regs.sp.write(sp);
+        bus.mem_write(sp, return_addr as u8);
+        bus.mem_write(sp.wrapping_add(1), (return_addr >> 8) as u8);
+
+        self.state.regs.pc.write(0x0066);
+
+        11
+    }
 }
