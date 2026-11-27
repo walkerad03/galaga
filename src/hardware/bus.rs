@@ -27,6 +27,8 @@ pub struct GalagaBus<S: Sound> {
     pub sound: S,
     pending_irq: [Option<u8>; 3],
     io_51xx: RefCell<Namco51xx>,
+    pub ctrl_06xx: u8,
+    pub cpu1_nmi_countdown: Option<u32>,
 }
 
 impl<S: Sound> GalagaBus<S> {
@@ -49,11 +51,13 @@ impl<S: Sound> GalagaBus<S> {
             irq_enable: [false; 3],
             sub_cpus_reset: true,
             starfield_regs: [0; 8],
-            dip_a: 0xFF,
-            dip_b: 0xFF,
+            dip_a: 0xF7,
+            dip_b: 0x17,
             sound: S::new(&roms.sound_prom, sample_rate),
-            pending_irq: [None; 3],
             io_51xx: RefCell::new(Namco51xx::default()),
+            pending_irq: [None; 3],
+            ctrl_06xx: 0,
+            cpu1_nmi_countdown: None,
         }
     }
 
@@ -72,6 +76,10 @@ impl<S: Sound> GalagaBus<S> {
 
 impl<S: Sound> Bus for GalagaBus<S> {
     fn mem_read(&self, addr: u16) -> u8 {
+        if self.active_cpu == CpuId::Main && (0x6800..=0x7FFF).contains(&addr) {
+            println!("CPU1 I/O READ: {:04X}", addr);
+        }
+
         match addr {
             // CPU Rom
             0x0000..=0x0FFF => match self.active_cpu {
@@ -87,14 +95,14 @@ impl<S: Sound> Bus for GalagaBus<S> {
             // DIP Switches
             0x6800..=0x6807 => {
                 let bit = (addr & 0x07) as u8;
-                let dsw_a_bit = (self.dip_a >> bit) & 1;
                 let dsw_b_bit = (self.dip_b >> bit) & 1;
-                (dsw_b_bit << 1) | dsw_a_bit
+                let dsw_a_bit = (self.dip_a >> bit) & 1;
+                (dsw_a_bit << 1) | dsw_b_bit
             }
 
             // Namco 51XX / 54XX
             0x7000 => self.io_51xx.borrow_mut().read_data(),
-            0x7100 => 0x00,
+            0x7100 => 0x10,
 
             // Shared Video, Color, Work & Sprite RAM
             0x8000..=0x9FFF => self.shared_ram[(addr - 0x8000) as usize],
@@ -104,6 +112,10 @@ impl<S: Sound> Bus for GalagaBus<S> {
     }
 
     fn mem_write(&mut self, addr: u16, byte: u8) {
+        if self.active_cpu == CpuId::Main && (0x6800..=0x7FFF).contains(&addr) {
+            println!("CPU1 I/O WRITE: {:04X} <- {:02X}", addr, byte);
+        }
+
         match addr {
             // WSG Sound registers
             0x6800..=0x681F => {
@@ -123,7 +135,15 @@ impl<S: Sound> Bus for GalagaBus<S> {
             0x7000 => {
                 // TODO
             }
-            0x7100 => self.io_51xx.borrow_mut().write_command(byte),
+            0x7100 => {
+                self.ctrl_06xx = byte;
+                if (byte & 0x0F) != 0 {
+                    self.cpu1_nmi_countdown = Some(256);
+                } else {
+                    self.cpu1_nmi_countdown = None;
+                }
+                self.io_51xx.borrow_mut().write_command(byte);
+            }
 
             // Shared Video, Color, Work & Sprite RAM
             0x8000..=0x9FFF => {

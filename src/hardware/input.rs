@@ -10,6 +10,7 @@ pub enum GalagaInput {
 
 #[derive(Default)]
 pub struct Namco51xx {
+    last_cmd: u8,
     mode: u8,
     read_idx: usize,
     credits: u8,
@@ -27,6 +28,7 @@ pub struct Namco51xx {
 
 impl Namco51xx {
     pub fn write_command(&mut self, cmd: u8) {
+        self.last_cmd = cmd;
         self.mode = cmd & 0x0F;
         self.read_idx = 0;
 
@@ -59,6 +61,17 @@ impl Namco51xx {
             p1 &= !(1 << 4);
         }
 
+        let mut sys = 0xFFu8;
+        if self.coin {
+            sys &= !(1 << 0);
+        }
+        if self.start1 {
+            sys &= !(1 << 2);
+        }
+        if self.start2 {
+            sys &= !(1 << 3);
+        }
+
         let out = match self.mode {
             0x02 => match self.read_idx {
                 0 => {
@@ -67,27 +80,18 @@ impl Namco51xx {
                     } else if start2_edge && self.credits >= 2 {
                         self.credits -= 2;
                     }
-
-                    ((self.credits / 10) << 4) | (self.credits % 10)
+                    if self.credits == 0 {
+                        0x80
+                    } else {
+                        0x80 | ((self.credits / 10) << 4) | (self.credits % 10)
+                    }
                 }
                 1 => p1,
                 _ => 0xFF,
             },
 
             0x05 => match self.read_idx {
-                0 => {
-                    let mut sys = 0xFFu8;
-                    if self.coin {
-                        sys &= !(1 << 0);
-                    }
-                    if self.start1 {
-                        sys &= !(1 << 2);
-                    }
-                    if self.start2 {
-                        sys &= !(1 << 3);
-                    }
-                    sys
-                }
+                0 => sys,
                 1 => p1,
                 _ => 0xFF,
             },
@@ -96,5 +100,9 @@ impl Namco51xx {
 
         self.read_idx = (self.read_idx + 1) % 3;
         out
+    }
+
+    pub fn read_status(&self) -> u8 {
+        0x10
     }
 }
