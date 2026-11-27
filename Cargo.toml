@@ -1,0 +1,41 @@
+[package]
+name = "galaga"
+version = "0.1.0"
+edition = "2024"
+
+[profile.release]
+strip = true
+
+[dependencies]
+anyhow = "1.0.104"
+bytemuck = { version = "1.25.2", features = ["derive"] }
+env_logger = "0.11.11"
+log = "0.4.34"
+pollster = "1.0.1"
+rodio = "0.23.0"
+wgpu = "30.0.1"
+winit = "0.30.13"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+
+[lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+arithmetic_side_effects = "deny"
+unreachable = "deny"
+unimplemented = "deny"
+unchecked_time_subtraction = "deny"
+todo = "deny"
+string_slice = "deny"
+panic_in_result_fn = "deny"
+panic = "deny"
+exit = "deny"
+as_conversions = "deny"
