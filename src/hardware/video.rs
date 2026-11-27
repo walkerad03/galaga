@@ -63,21 +63,16 @@ impl Video for GalagaVideo {
         }
 
         let mut sprites = [[[0u8; 16]; 16]; 128];
-        const QUAD_OFFSETS: [(usize, usize); 4] = [
-            (8, 0), // Top-Right
-            (8, 8), // Bottom-Right
-            (0, 0), // Top-Left
-            (0, 8), // Bottom-Left
-        ];
+        const QUAD_OFFSETS: [(usize, usize); 4] = [(0, 0), (0, 8), (8, 0), (8, 8)];
         for s in 0..128 {
             let base = s * 64;
             for (quad, &(qx, qy)) in QUAD_OFFSETS.iter().enumerate() {
                 let q_base = base + quad * 16;
                 for half in 0..2 {
-                    let y_base = qy + (1 - half) * 4;
+                    let y_base = qy + half * 4;
                     for col in 0..8 {
                         let b = roms.gfx_sprites[q_base + half * 8 + col];
-                        let x = qx + (7 - col);
+                        let x = qx + col;
                         for row in 0..4 {
                             let lo = (b >> row) & 1;
                             let hi = (b >> (row + 4)) & 1;
@@ -131,41 +126,49 @@ impl Video for GalagaVideo {
             let sprite_idx = (attr0 & 0x7F) as usize;
             let pal_idx = (attr1 & 0x3F) as usize;
 
-            let flip_x = (ctrl0 & 0x01) != 0;
-            let flip_y = (ctrl0 & 0x02) != 0;
-            let double_x = (ctrl0 & 0x04) != 0;
-            let double_y = (ctrl0 & 0x08) != 0;
+            let flip_y = (ctrl0 & 0x01) != 0;
+            let flip_x = (ctrl0 & 0x02) != 0;
+            let double_y = (ctrl0 & 0x04) != 0;
+            let double_x = (ctrl0 & 0x08) != 0;
 
-            let raw_x = (pos1 as i32) | (((ctrl1 & 0x01) as i32) << 8);
-            let raw_y = pos0 as i32;
+            let raw_x = pos0 as i32;
+            let raw_y = (pos1 as i32) | (((ctrl1 & 0x01) as i32) << 8);
 
             let width = if double_x { 32 } else { 16 };
             let height = if double_y { 32 } else { 16 };
 
             let screen_x0 = raw_x - 16;
-            let screen_y0 = 288 - raw_y - height;
-
-            let sprite = &self.sprites[sprite_idx];
+            let screen_y0 = raw_y - 32;
 
             for py in 0..height {
                 let sy = screen_y0 + py;
                 if !(0..SCREEN_HEIGHT as i32).contains(&sy) {
                     continue;
                 }
-                let base_y = if double_y { py / 2 } else { py } as usize;
-                let src_y = if flip_y { 15 - base_y } else { base_y };
+                let sub_y = if double_y { (py / 16) as usize } else { 0 };
+                let tile_row = if flip_y && double_y { 1 - sub_y } else { sub_y };
+                let local_y = (py % 16) as usize;
+                let src_y = if flip_y { 15 - local_y } else { local_y };
 
                 for px in 0..width {
                     let sx = screen_x0 + px;
                     if !(0..SCREEN_WIDTH as i32).contains(&sx) {
                         continue;
                     }
-                    let base_x = if double_x { px / 2 } else { px } as usize;
-                    let src_x = if flip_x { 15 - base_x } else { base_x };
+                    let sub_x = if double_x { (px / 16) as usize } else { 0 };
+                    let tile_col = if double_x {
+                        if flip_x { sub_x } else { 1 - sub_x }
+                    } else {
+                        0
+                    };
+                    let local_x = (px % 16) as usize;
+                    let src_x = if flip_x { 15 - local_x } else { local_x };
 
+                    let code_offset = tile_col * 2 + tile_row;
+                    let sprite = &self.sprites[(sprite_idx + code_offset) & 0x7F];
                     let pixel_2bit = sprite[src_y][src_x] as usize;
-                    let clut_val = self.sprite_clut[pal_idx * 4 + pixel_2bit] & 0x1F;
 
+                    let clut_val = self.sprite_clut[pal_idx * 4 + pixel_2bit] & 0x1F;
                     if clut_val == 0x0F {
                         continue;
                     }
