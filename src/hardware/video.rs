@@ -63,7 +63,12 @@ impl Video for GalagaVideo {
         }
 
         let mut sprites = [[[0u8; 16]; 16]; 128];
-        const QUAD_OFFSETS: [(usize, usize); 4] = [(0, 0), (0, 8), (8, 0), (8, 8)];
+        const QUAD_OFFSETS: [(usize, usize); 4] = [
+            (8, 0), // Top-Right
+            (8, 8), // Bottom-Right
+            (0, 0), // Top-Left
+            (0, 8), // Bottom-Left
+        ];
         for s in 0..128 {
             let base = s * 64;
             for (quad, &(qx, qy)) in QUAD_OFFSETS.iter().enumerate() {
@@ -72,7 +77,7 @@ impl Video for GalagaVideo {
                     let y_base = qy + half * 4;
                     for col in 0..8 {
                         let b = roms.gfx_sprites[q_base + half * 8 + col];
-                        let x = qx + col;
+                        let x = qx + (7 - col);
                         for row in 0..4 {
                             let lo = (b >> row) & 1;
                             let hi = (b >> (row + 4)) & 1;
@@ -156,11 +161,7 @@ impl Video for GalagaVideo {
                         continue;
                     }
                     let sub_x = if double_x { (px / 16) as usize } else { 0 };
-                    let tile_col = if double_x {
-                        if flip_x { sub_x } else { 1 - sub_x }
-                    } else {
-                        0
-                    };
+                    let tile_col = if flip_x && double_x { 1 - sub_x } else { sub_x };
                     let local_x = (px % 16) as usize;
                     let src_x = if flip_x { 15 - local_x } else { local_x };
 
