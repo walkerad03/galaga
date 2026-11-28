@@ -254,3 +254,28 @@ pub fn ld_a_r(cpu: &mut CpuState) -> u32 {
     cpu.regs.main.af.set_low(f);
     9
 }
+
+#[inline]
+pub fn ld_r_a(cpu: &mut CpuState) -> u32 {
+    let a = cpu.regs.main.af.high();
+    cpu.regs.r.write(a);
+    9
+}
+
+#[inline]
+pub fn ld_a_i(cpu: &mut CpuState) -> u32 {
+    let i = cpu.regs.i.read();
+    cpu.regs.main.af.set_high(i);
+
+    let mut f = cpu.regs.main.af.low() & 0x01;
+    f |= i & 0xA8;
+    if i == 0 {
+        f |= 0x40;
+    }
+    if cpu.iff2 {
+        f |= 0x04;
+    }
+
+    cpu.regs.main.af.set_low(f);
+    9
+}

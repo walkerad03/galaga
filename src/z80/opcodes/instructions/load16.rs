@@ -185,3 +185,14 @@ pub fn ld_nn_ix_iy<B: Bus>(use_ix: bool, cpu: &mut CpuState, bus: &mut B) -> u32
     bus.mem_write(addr.wrapping_add(1), (val >> 8) as u8);
     20
 }
+
+#[inline]
+pub fn ld_sp_ix_iy(use_ix: bool, cpu: &mut CpuState) -> u32 {
+    let val = if use_ix {
+        cpu.regs.ix.read()
+    } else {
+        cpu.regs.iy.read()
+    };
+    cpu.regs.sp.write(val);
+    10
+}

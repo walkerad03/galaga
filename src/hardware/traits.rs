@@ -25,5 +25,5 @@ pub trait Sound {
 pub trait Video {
     type Roms: RomSet;
     fn new(roms: &Self::Roms) -> Self;
-    fn render_frame(&self, mem: &[u8], rgba: &mut [u8]);
+    fn render_frame(&mut self, mem: &[u8], starfield_regs: &[u8; 8], rgba: &mut [u8]);
 }

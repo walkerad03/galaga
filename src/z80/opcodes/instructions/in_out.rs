@@ -147,3 +147,62 @@ pub fn otdr<B: Bus>(cpu: &mut CpuState, bus: &mut B) -> u32 {
         16
     }
 }
+
+#[inline]
+pub fn in_r_c<B: Bus>(y: u8, cpu: &mut CpuState, bus: &mut B) -> u32 {
+    let bc = cpu.regs.main.bc.read();
+    let val = bus.io_read(bc);
+
+    match y {
+        0 => cpu.regs.main.bc.set_high(val), // IN B, (C)
+        1 => cpu.regs.main.bc.set_low(val),  // IN C, (C)
+        2 => cpu.regs.main.de.set_high(val), // IN D, (C)
+        3 => cpu.regs.main.de.set_low(val),  // IN E, (C)
+        4 => cpu.regs.main.hl.set_high(val), // IN H, (C)
+        5 => cpu.regs.main.hl.set_low(val),  // IN L, (C)
+        6 => {}                              // IN (C) / IN F, (C): flags only
+        7 => cpu.regs.main.af.set_high(val), // IN A, (C)
+        _ => unreachable!(),
+    }
+
+    let mut f = cpu.regs.main.af.low() & 0x01;
+    f |= val & 0xA8;
+    if val == 0 {
+        f |= 0x40;
+    }
+    if val.count_ones() % 2 == 0 {
+        f |= 0x04;
+    }
+
+    cpu.regs.main.af.set_low(f);
+    12
+}
+
+#[inline]
+pub fn out_c_r<B: Bus>(y: u8, cpu: &mut CpuState, bus: &mut B) -> u32 {
+    let bc = cpu.regs.main.bc.read();
+    let val = match y {
+        0 => cpu.regs.main.bc.high(), // OUT (C), B
+        1 => cpu.regs.main.bc.low(),  // OUT (C), C
+        2 => cpu.regs.main.de.high(), // OUT (C), D
+        3 => cpu.regs.main.de.low(),  // OUT (C), E
+        4 => cpu.regs.main.hl.high(), // OUT (C), H
+        5 => cpu.regs.main.hl.low(),  // OUT (C), L
+        6 => 0x00,                    // OUT (C), 0 (NMOS Z80 behavior)
+        7 => cpu.regs.main.af.high(), // OUT (C), A
+        _ => unreachable!(),
+    };
+
+    bus.io_write(bc, val);
+    12
+}
+
+#[inline]
+pub fn in_a_n<B: Bus>(cpu: &mut CpuState, bus: &mut B) -> u32 {
+    let n = cpu.fetch_byte(bus);
+    let a = cpu.regs.main.af.high();
+    let port = ((a as u16) << 8) | (n as u16);
+    let val = bus.io_read(port);
+    cpu.regs.main.af.set_high(val);
+    11
+}

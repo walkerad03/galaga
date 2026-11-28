@@ -151,8 +151,11 @@ impl Emulator for GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo> {
                 executed += cycles;
             }
 
-            self.video
-                .render_frame(&self.bus.shared_ram, &mut self.framebuffer);
+            self.video.render_frame(
+                &self.bus.shared_ram,
+                &self.bus.starfield_regs,
+                &mut self.framebuffer,
+            );
         }
     }
 

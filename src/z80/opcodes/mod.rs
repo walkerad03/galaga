@@ -53,6 +53,8 @@ impl Decoder {
         let q = y & 0x01;
 
         match (x, y, z, p, q) {
+            (1, _, 0, _, _) => in_out::in_r_c(y, cpu, bus),
+            (1, _, 1, _, _) => in_out::out_c_r(y, cpu, bus),
             (1, _, 2, _, 0) => alu16::sbc_hl_rp(p, cpu),
             (1, _, 2, _, 1) => alu16::adc_hl_rp(p, cpu),
             (1, _, 3, _, 0) => load16::ld_nn_rp(p, cpu, bus),
@@ -62,6 +64,8 @@ impl Decoder {
             (1, _, 5, _, _) => call_ret::retn(cpu, bus),
             (1, _, 6, _, _) => general::im_mode(y, cpu),
             (1, 0, 7, _, _) => load8::ld_i_a(cpu),
+            (1, 1, 7, _, _) => load8::ld_r_a(cpu),
+            (1, 2, 7, _, _) => load8::ld_a_i(cpu),
             (1, 3, 7, _, _) => load8::ld_a_r(cpu),
             (1, 4, 7, _, _) => rot_shift::rrd(cpu, bus),
             (1, 5, 7, _, _) => rot_shift::rld(cpu, bus),
@@ -84,30 +88,26 @@ impl Decoder {
             (2, 6, 3, _, _) => in_out::otir(cpu, bus),
             (2, 7, 3, _, _) => in_out::otdr(cpu, bus),
 
-            (_, _, _, _, _) => {
-                println!(
-                    "Unimplemented ED-Prefixed instruction: 0xED 0x{opcode:02X} (x={x}, y={y}, z={z}, p={p}, q={q})"
-                );
-                0
-            }
+            (_, _, _, _, _) => 8,
         }
     }
 
     fn execute_indexed<B: Bus>(&mut self, use_ix: bool, cpu: &mut CpuState, bus: &mut B) -> u32 {
-        let prefix = if use_ix { 0xDD } else { 0xFD };
         let opcode = cpu.fetch_byte(bus);
+
+        match opcode {
+            0xCB => return cb::execute_indexed_cb(use_ix, cpu, bus),
+            0xDD => return self.execute_indexed(true, cpu, bus) + 4,
+            0xFD => return self.execute_indexed(false, cpu, bus) + 4,
+            0xED => return self.execute_ed(cpu, bus) + 4,
+            _ => {}
+        }
 
         let x = opcode >> 6;
         let y = (opcode >> 3) & 0x07;
         let z = opcode & 0x07;
         let p = (y >> 1) & 0x03;
         let q = y & 0x01;
-
-        let reg_name = if use_ix { "IX" } else { "IY" };
-
-        if opcode == 0xCB {
-            return cb::execute_indexed_cb(use_ix, cpu, bus);
-        }
 
         match (x, y, z, p, q) {
             (0, _, 1, _, 1) => alu16::add_ix_iy_rp(use_ix, p, cpu),
@@ -135,15 +135,12 @@ impl Decoder {
             (2, y, _, _, _) => alu8::execute(y, z, cpu, bus) + 4,
 
             (3, _, 1, 2, 1) => jump::jp_ix_iy(use_ix, cpu),
+            (3, 3, 1, 3, 1) => load16::ld_sp_ix_iy(use_ix, cpu),
             (3, 4, 1, 2, 0) => load16::pop_ix_iy(use_ix, cpu, bus),
+            (3, 4, 3, 2, 0) => exchange::ex_sp_ix_iy(use_ix, cpu, bus),
             (3, 4, 5, 2, 0) => load16::push_ix_iy(use_ix, cpu, bus),
 
-            (_, _, _, _, _) => {
-                println!(
-                    "Unimplemented {reg_name}-prefixed instruction: 0x{prefix:02X} 0x{opcode:02X} (x={x}, y={y}, z={z}, p={p}, q={q})"
-                );
-                0
-            }
+            _ => self.execute_base(opcode, cpu, bus) + 4,
         }
     }
 
@@ -201,6 +198,7 @@ impl Decoder {
 
             (3, 0, 3, _, _) => jump::jp_nn(cpu, bus),
             (3, 2, 3, _, _) => in_out::out_n_a(cpu, bus),
+            (3, 3, 3, _, _) => in_out::in_a_n(cpu, bus),
             (3, 4, 3, _, _) => exchange::ex_sp_hl(cpu, bus),
             (3, 5, 3, _, _) => exchange::ex_de_hl(cpu),
             (3, 6, 3, _, _) => general::di(cpu),

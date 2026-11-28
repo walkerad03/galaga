@@ -2,6 +2,7 @@ use crate::hardware::{romset::GalagaRomSet, traits::Video};
 
 pub const SCREEN_WIDTH: usize = 224;
 pub const SCREEN_HEIGHT: usize = 288;
+const STAR_SPEEDS: [i32; 8] = [-1, -2, -3, -5, 3, 2, 1, 0];
 
 #[derive(Clone, Copy)]
 struct Star {
@@ -19,6 +20,7 @@ pub struct GalagaVideo {
     tiles: [[[u8; 8]; 8]; 256],
     sprites: [[[u8; 16]; 16]; 128],
     stars: [Star; 256],
+    scroll_pos: i32,
 }
 
 impl GalagaVideo {
@@ -150,30 +152,51 @@ impl Video for GalagaVideo {
             tiles,
             sprites,
             stars: Self::generate_stars(),
+            scroll_pos: 0,
         }
     }
 
-    fn render_frame(&self, mem: &[u8], rgba: &mut [u8]) {
-        // 1. Clear framebuffer to black
+    fn render_frame(&mut self, mem: &[u8], starfield_regs: &[u8; 8], rgba: &mut [u8]) {
         for chunk in rgba.chunks_exact_mut(4) {
             chunk.copy_from_slice(&[0x00, 0x00, 0x00, 0xFF]);
         }
 
-        // 2. Render 05XX Starfield (0xA000..=0xA005 are write-only latches on hardware,
-        // so reading RAM at 0x2005 returns 0; render active star banks 0 and 2 directly)
-        for star in &self.stars {
-            if star.set == 0 || star.set == 2 {
-                let sx = (star.x as i32) - 16;
-                let sy = (((star.y as i32) - 32 + 256) & 0x1FF) - 256;
-                if (0..SCREEN_WIDTH as i32).contains(&sx) && (0..SCREEN_HEIGHT as i32).contains(&sy)
-                {
-                    let dst = (sy as usize * SCREEN_WIDTH + sx as usize) * 4;
-                    rgba[dst..dst + 4].copy_from_slice(&self.star_color_lut[star.color as usize]);
+        let speed_idx = ((starfield_regs[2] & 1) << 2)
+            | ((starfield_regs[1] & 1) << 1)
+            | (starfield_regs[0] & 1);
+        let speed = STAR_SPEEDS[speed_idx as usize];
+
+        let sf0 = starfield_regs[3] & 1 != 0;
+        let sf1 = starfield_regs[4] & 1 != 0;
+        let star_enabled = (starfield_regs[5] & 1) != 0;
+
+        self.scroll_pos = (self.scroll_pos + speed).rem_euclid(512);
+
+        if star_enabled {
+            for star in &self.stars {
+                let bank_active = match (sf1, sf0) {
+                    (false, false) => star.set == 0 || star.set == 2,
+                    (false, true) => star.set == 1 || star.set == 2,
+                    (true, true) => star.set == 1 || star.set == 3,
+                    (true, false) => star.set == 0 || star.set == 3,
+                };
+
+                if bank_active {
+                    let sx = (star.x as i32) - 16;
+                    let sy = (((star.y as i32 + self.scroll_pos - 32) & 0x1FF) + 256) & 0x1FF - 256;
+
+                    if (0..SCREEN_WIDTH as i32).contains(&sx)
+                        && (0..SCREEN_HEIGHT as i32).contains(&sy)
+                    {
+                        let dst = (sy as usize * SCREEN_WIDTH + sx as usize) * 4;
+                        rgba[dst..dst + 4]
+                            .copy_from_slice(&self.star_color_lut[star.color as usize]);
+                    }
                 }
             }
         }
 
-        // 3. Render Sprites (above starfield, below non-transparent tiles)
+        // Sprites
         for s in (0..64).rev() {
             let offset = s * 2;
             let attr0 = mem[0x0B80 + offset];
@@ -198,12 +221,6 @@ impl Video for GalagaVideo {
             let height = if double_y { 32 } else { 16 };
 
             let screen_x0 = raw_x - 16;
-            /*
-            let mut screen_y0 = (((raw_y - 40) + 256) & 0x1FF) - 256;
-            if screen_y0 >= 448 {
-                screen_y0 -= 512;
-            }
-             */
             let screen_y0 = raw_y - 40;
 
             for py in 0..height {
@@ -234,7 +251,6 @@ impl Video for GalagaVideo {
                     let sprite = &self.sprites[(sprite_idx + code_offset) & 0x7F];
                     let pixel_2bit = sprite[src_y][src_x] as usize;
 
-                    // prom-3.1c is a 4-bit PROM (0x00..=0x0F); 0x0F is transparent
                     let clut_val = self.sprite_clut[pal_idx * 4 + pixel_2bit] & 0x0F;
                     if clut_val == 0x0F {
                         continue;
@@ -246,7 +262,7 @@ impl Video for GalagaVideo {
             }
         }
 
-        // 4. Render Background/HUD Tilemap (top layer; 0x1F and 0x0F are transparent)
+        // Render Background/HUD Tilemap
         for row in 0..36 {
             for col in 0..28 {
                 let offset = Self::tilemap_offset(col, row);
@@ -259,7 +275,6 @@ impl Video for GalagaVideo {
                     for px in 0..8 {
                         let screen_x = col * 8 + px;
                         let pixel_2bit = tile[py][px] as usize;
-                        // prom-4.5c is a 4-bit PROM (0x00..=0x0F) selecting upper half (0x10..=0x1F) of prom-5.5n
                         let color_idx = (self.tile_clut[pal_idx * 4 + pixel_2bit] & 0x0F) | 0x10;
 
                         if color_idx == 0x1F {

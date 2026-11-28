@@ -181,3 +181,29 @@ pub fn lddr<B: Bus>(cpu: &mut CpuState, bus: &mut B) -> u32 {
         16
     }
 }
+
+#[inline]
+pub fn ex_sp_ix_iy<B: Bus>(use_ix: bool, cpu: &mut CpuState, bus: &mut B) -> u32 {
+    let sp = cpu.regs.sp.read();
+    let lo = bus.mem_read(sp);
+    let hi = bus.mem_read(sp.wrapping_add(1));
+    let mem_val = u16::from_le_bytes([lo, hi]);
+
+    let reg_val = if use_ix {
+        cpu.regs.ix.read()
+    } else {
+        cpu.regs.iy.read()
+    };
+
+    let [new_lo, new_hi] = reg_val.to_le_bytes();
+    bus.mem_write(sp, new_lo);
+    bus.mem_write(sp.wrapping_add(1), new_hi);
+
+    if use_ix {
+        cpu.regs.ix.write(mem_val);
+    } else {
+        cpu.regs.iy.write(mem_val);
+    }
+
+    23
+}
