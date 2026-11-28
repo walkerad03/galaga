@@ -187,6 +187,16 @@ impl Emulator for GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo> {
     fn drain_audio(&mut self, out: &mut Vec<f32>) {
         out.append(&mut self.bus.sound.sample_buffer);
     }
+
+    fn on_start(&mut self) {
+        let _ = self.bus.load_nvram();
+    }
+
+    fn on_exit(&mut self) {
+        if let Err(e) = self.bus.save_nvram() {
+            eprintln!("Failed to save high scores: {e}");
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]

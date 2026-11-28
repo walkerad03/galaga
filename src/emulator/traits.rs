@@ -10,6 +10,8 @@ pub trait Emulator {
     fn handle_input(&mut self, event: InputEvent);
     fn video_buffer(&self) -> &[u8];
     fn drain_audio(&mut self, _out: &mut Vec<f32>) {}
+    fn on_start(&mut self) {}
+    fn on_exit(&mut self) {}
 }
 
 pub trait Renderer: Sized {

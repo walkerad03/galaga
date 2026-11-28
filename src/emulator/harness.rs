@@ -54,7 +54,8 @@ struct HarnessApp<E: Emulator, R: Renderer> {
 }
 
 impl<E: Emulator, R: Renderer> HarnessApp<E, R> {
-    fn new(emulator: E, config: HarnessConfig) -> Self {
+    fn new(mut emulator: E, config: HarnessConfig) -> Self {
+        emulator.on_start();
         let frame_duration = Duration::from_nanos((1_000_000_000.0 / config.target_fps) as u64);
         let now = Instant::now();
         Self {
@@ -147,5 +148,9 @@ impl<E: Emulator, R: Renderer> ApplicationHandler for HarnessApp<E, R> {
             }
         }
         event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_frame));
+    }
+
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        self.emulator.on_exit();
     }
 }

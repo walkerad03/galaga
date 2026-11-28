@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::{fs, io};
 
 use crate::hardware::{
     input::{GalagaInput, Namco51xx},
@@ -11,6 +12,16 @@ pub enum CpuId {
     Main = 0,
     Sub = 1,
     Sound = 2,
+}
+
+const NVRAM_OFFSET: usize = 0x0A20;
+const NVRAM_LEN: usize = 0x0030;
+
+fn nvram_path() -> std::path::PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("galaga.nv")))
+        .unwrap_or_else(|| std::path::PathBuf::from("galaga.nv"))
 }
 
 pub struct GalagaBus<S: Sound> {
@@ -68,6 +79,29 @@ impl<S: Sound> GalagaBus<S> {
             GalagaInput::Coin => io.coin = pressed,
             GalagaInput::Start1P => io.start1 = pressed,
             GalagaInput::Start2P => io.start2 = pressed,
+        }
+    }
+
+    pub fn save_nvram(&self) -> io::Result<()> {
+        let path = nvram_path();
+        let slice = &self.shared_ram[NVRAM_OFFSET..NVRAM_OFFSET + NVRAM_LEN];
+        fs::write(path, slice)
+    }
+
+    pub fn load_nvram(&mut self) -> io::Result<()> {
+        let path = nvram_path();
+        let data = fs::read(path)?;
+        if data.len() == NVRAM_LEN {
+            self.shared_ram[NVRAM_OFFSET..NVRAM_OFFSET + NVRAM_LEN].copy_from_slice(&data);
+        }
+        Ok(())
+    }
+}
+
+impl<S: Sound> Drop for GalagaBus<S> {
+    fn drop(&mut self) {
+        if let Err(e) = self.save_nvram() {
+            eprintln!("Failed to save high scores: {e}");
         }
     }
 }
