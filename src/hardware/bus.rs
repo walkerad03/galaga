@@ -123,10 +123,19 @@ impl<S: Sound> Bus for GalagaBus<S> {
             }
 
             // Interrupt Enables & Sub-CPU Reset Latches
-            0x6820 => self.irq_enable[CpuId::Main as usize] = (byte & 1) != 0,
-            0x6821 => self.irq_enable[CpuId::Sub as usize] = (byte & 1) != 0,
-            0x6822 => self.irq_enable[CpuId::Sound as usize] = (byte & 1) != 0,
-            0x6823 => self.sub_cpus_reset = (byte & 1) == 0,
+            0x6820 => {
+                self.irq_enable[CpuId::Main as usize] = (byte & 1) != 0;
+            }
+            0x6821 => {
+                self.irq_enable[CpuId::Sub as usize] = (byte & 1) != 0;
+            }
+            0x6822 => {
+                // NMION: active low on hardware (0 = sound CPU NMI enabled, 1 = disabled)
+                self.irq_enable[CpuId::Sound as usize] = (byte & 1) == 0;
+            }
+            0x6823 => {
+                self.sub_cpus_reset = (byte & 1) == 0;
+            }
 
             // Watchdog Reset
             0x6830 => {}

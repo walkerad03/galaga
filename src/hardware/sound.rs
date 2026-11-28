@@ -4,16 +4,16 @@ pub const WSG_CLOCK_HZ: u32 = 96_000;
 pub const CPU_TSTATES_PER_WSG_TICK: u32 = 32;
 
 #[derive(Default, Clone, Copy)]
-struct Voice {
-    acc: u32,
-    freq: u32,
-    volume: u8,
-    waveform: u8,
+pub struct Voice {
+    pub acc: u32,
+    pub freq: u32,
+    pub volume: u8,
+    pub waveform: u8,
 }
 
 pub struct GalagaSound {
     waveforms: [[u8; 32]; 8],
-    voices: [Voice; 3],
+    pub voices: [Voice; 3],
     pub enabled: bool,
 
     tstate_accum: u32,
@@ -80,7 +80,7 @@ impl Sound for GalagaSound {
         Self {
             waveforms,
             voices: [Voice::default(); 3],
-            enabled: false,
+            enabled: true,
             tstate_accum: 0,
             output_sample_rate,
             resample_accum: 0,
