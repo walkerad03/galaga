@@ -60,9 +60,9 @@ impl Decoder {
             (1, _, 4, _, _) => general::neg(cpu),
             (1, 1, 5, _, _) => call_ret::reti(cpu, bus),
             (1, _, 5, _, _) => call_ret::retn(cpu, bus),
-
             (1, _, 6, _, _) => general::im_mode(y, cpu),
             (1, 0, 7, _, _) => load8::ld_i_a(cpu),
+            (1, 3, 7, _, _) => load8::ld_a_r(cpu),
             (1, 4, 7, _, _) => rot_shift::rrd(cpu, bus),
             (1, 5, 7, _, _) => rot_shift::rld(cpu, bus),
 

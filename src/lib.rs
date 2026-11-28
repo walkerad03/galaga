@@ -62,15 +62,19 @@ impl GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo> {
 
         if let Some(rem) = self.bus.cpu1_nmi_countdown {
             if cycles1 >= rem {
-                self.bus.cpu1_nmi_countdown = None;
                 self.bus.active_cpu = CpuId::Main;
                 let nmi_cycles = self.cpu1.nmi(&mut self.bus);
                 step_cycles += nmi_cycles;
+
+                if (self.bus.ctrl_06xx & 0x0F) != 0 {
+                    self.bus.cpu1_nmi_countdown = Some(256);
+                } else {
+                    self.bus.cpu1_nmi_countdown = None;
+                }
             } else {
                 self.bus.cpu1_nmi_countdown = Some(rem - cycles1);
             }
         }
-
         if self.bus.sub_cpus_reset {
             self.cpu2 = Z80::new();
             self.cpu3 = Z80::new();

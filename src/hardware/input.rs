@@ -171,7 +171,13 @@ impl Namco51xx {
             _ => 0xFF,
         };
 
+        println!(
+            "byte1: {:08b}    out: {:08b}    mode: {}    read_idx: {}",
+            byte1, out, self.mode, self.read_idx
+        );
+
         self.read_idx = (self.read_idx + 1) % 3;
+
         out
     }
 

@@ -198,7 +198,13 @@ impl Video for GalagaVideo {
             let height = if double_y { 32 } else { 16 };
 
             let screen_x0 = raw_x - 16;
-            let screen_y0 = (((raw_y - 40) + 256) & 0x1FF) - 256;
+            /*
+            let mut screen_y0 = (((raw_y - 40) + 256) & 0x1FF) - 256;
+            if screen_y0 >= 448 {
+                screen_y0 -= 512;
+            }
+             */
+            let screen_y0 = raw_y - 40;
 
             for py in 0..height {
                 let sy = screen_y0 + py;

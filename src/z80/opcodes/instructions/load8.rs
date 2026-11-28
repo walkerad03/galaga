@@ -236,3 +236,21 @@ pub fn ld_ix_iy_r_r(use_ix: bool, y: u8, z: u8, cpu: &mut CpuState) -> u32 {
 
     8 // 4 prefix + 4 op
 }
+
+#[inline]
+pub fn ld_a_r(cpu: &mut CpuState) -> u32 {
+    let r = cpu.regs.r.read();
+    cpu.regs.main.af.set_high(r);
+
+    let mut f = cpu.regs.main.af.low() & 0x01;
+    f |= r & 0xA8;
+    if r == 0 {
+        f |= 0x40;
+    }
+    if cpu.iff2 {
+        f |= 0x04;
+    }
+
+    cpu.regs.main.af.set_low(f);
+    9
+}

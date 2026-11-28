@@ -98,7 +98,7 @@ impl<S: Sound> Bus for GalagaBus<S> {
             }
 
             // Namco 51XX / 54XX
-            0x7000 => self.io_51xx.borrow_mut().read_data(),
+            0x7000..=0x7003 => self.io_51xx.borrow_mut().read_data(),
             0x7100 => {
                 // Bit 4 (0x10) = Ready when no NMI is pending; 0x00 while transfer is clocking
                 if self.cpu1_nmi_countdown.is_some() {
