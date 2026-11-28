@@ -1,12 +1,11 @@
-use crate::hardware::traits::{Bus, Cpu, Sound, Video};
+use crate::hardware::traits::{Bus, Cpu, Video};
 
-pub struct GalagaMachine<C: Cpu, B: Bus, V: Video, S: Sound> {
+pub struct GalagaMachine<C: Cpu, B: Bus, V: Video> {
     pub cpu1: C,
     pub cpu2: C,
     pub cpu3: C,
     pub bus: B,
     pub video: V,
-    pub sound: S,
     pub framebuffer: Vec<u8>,
 
     pub pending_vblank: bool,

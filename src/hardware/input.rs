@@ -8,20 +8,18 @@ pub enum GalagaInput {
     Start2P,
 }
 
-#[derive(Default)]
 pub struct Namco51xx {
-    last_cmd: u8,
     mode: u8,
     read_idx: usize,
-    ignore_bytes: u8,
+    param_bytes_remaining: u8,
     credits: u8,
 
     coin_prev: bool,
     start1_prev: bool,
     start2_prev: bool,
-    coin_pending: bool,
-    start1_pending: bool,
-    start2_pending: bool,
+    coin_latched: bool,
+    start1_latched: bool,
+    start2_latched: bool,
 
     pub left: bool,
     pub right: bool,
@@ -31,87 +29,127 @@ pub struct Namco51xx {
     pub start2: bool,
 }
 
+impl Default for Namco51xx {
+    fn default() -> Self {
+        Self {
+            mode: 0x00,
+            read_idx: 0,
+            param_bytes_remaining: 0,
+            credits: 0,
+            coin_prev: false,
+            start1_prev: false,
+            start2_prev: false,
+            coin_latched: false,
+            start1_latched: false,
+            start2_latched: false,
+            left: false,
+            right: false,
+            fire: false,
+            coin: false,
+            start1: false,
+            start2: false,
+        }
+    }
+}
+
 impl Namco51xx {
     pub fn reset_read_index(&mut self) {
         self.read_idx = 0;
     }
 
-    pub fn write_command(&mut self, cmd: u8) {
-        self.last_cmd = cmd;
-
-        if self.ignore_bytes > 0 {
-            self.ignore_bytes -= 1;
+    pub fn write_command(&mut self, data: u8) {
+        if self.param_bytes_remaining > 0 {
+            self.param_bytes_remaining -= 1;
             return;
         }
 
-        let op = cmd & 0x07;
-        self.mode = op;
+        let cmd = data & 0x07;
+        self.mode = cmd;
         self.read_idx = 0;
 
-        match op {
-            0x02 => self.ignore_bytes = 4, // 4 coinage setup bytes follow 0x02
-            0x03 => {
-                // Galaga sends 0x03 to consume 1 credit when a game starts
-                if self.credits > 0 {
-                    self.credits -= 1;
-                }
+        match cmd {
+            0x02 => {
+                // Command 0x02 (Set Coinage) consumes 4 parameter bytes
+                self.param_bytes_remaining = 4;
             }
-            0x04 => self.credits = 0, // Credit clear command
+            0x04 => {
+                // Command 0x04 clears the internal credit counter
+                self.credits = 0;
+            }
             _ => {}
         }
     }
 
     pub fn read_data(&mut self) -> u8 {
         if self.coin && !self.coin_prev {
-            self.coin_pending = true;
+            self.coin_latched = true;
         }
         self.coin_prev = self.coin;
 
         if self.start1 && !self.start1_prev {
-            self.start1_pending = true;
+            self.start1_latched = true;
         }
         self.start1_prev = self.start1;
 
         if self.start2 && !self.start2_prev {
-            self.start2_pending = true;
+            self.start2_latched = true;
         }
         self.start2_prev = self.start2;
 
-        // Always process pending coin insertions regardless of current 51XX mode
-        if self.coin_pending {
-            self.coin_pending = false;
+        if self.coin_latched {
+            self.coin_latched = false;
             if self.credits < 99 {
                 self.credits += 1;
             }
         }
 
-        // Active-low Player 1 controls:
-        // Bit 0=Up, Bit 1=Right, Bit 2=Down, Bit 3=Left, Bit 4=Fire, Bit 5=Start 1P, Bit 6=Start 2P
-        let mut p1 = 0xFFu8;
-        let mut p2 = 0xFFu8;
+        // Byte 1 (IN0 + IN1) per Galaga `namco51` port map (active-low):
+        // Bit 0: P1 Up
+        // Bit 1: P1 Right
+        // Bit 2: P1 Down
+        // Bit 3: P1 Left
+        // Bit 4: P1 Fire
+        // Bit 5: P2 Fire (unused in 1P upright)
+        // Bit 6: Start 1P  <-- 0x40 (active-low)
+        // Bit 7: Start 2P  <-- 0x80 (active-low)
+        let mut byte1 = 0xFFu8;
         if self.right {
-            p1 &= !(1 << 1);
+            byte1 &= !(1 << 1);
         }
         if self.left {
-            p1 &= !(1 << 3);
+            byte1 &= !(1 << 3);
         }
         if self.fire {
-            p1 &= !(1 << 4);
+            byte1 &= !(1 << 4);
         }
         if self.start1 {
-            p1 &= !(1 << 5);
+            byte1 &= !(1 << 6);
         }
         if self.start2 {
-            p1 &= !(1 << 6);
+            byte1 &= !(1 << 7);
         }
 
         let out = match self.mode {
-            0x01 => match self.read_idx {
-                0 => ((self.credits / 10) << 4) | (self.credits % 10),
-                1 => p1,
-                2 => p2,
-                _ => 0xFF,
+            // Mode 0x01 & 0x03: Standard Credit + Switch Polling (3-byte packet)
+            0x01 | 0x03 => match self.read_idx {
+                0 => {
+                    // Consume 1 or 2 credits on Start 1P / Start 2P rising edge
+                    if self.start1_latched && self.credits >= 1 {
+                        self.start1_latched = false;
+                        self.credits -= 1;
+                    } else if self.start2_latched && self.credits >= 2 {
+                        self.start2_latched = false;
+                        self.credits -= 2;
+                    } else {
+                        self.start1_latched = false;
+                        self.start2_latched = false;
+                    }
+                    ((self.credits / 10) << 4) | (self.credits % 10)
+                }
+                1 => byte1,
+                _ => 0xFF, // Byte 2: P2 joystick (idle)
             },
+            // Mode 0x05: Raw switch diagnostic read
             0x05 => match self.read_idx {
                 0 => {
                     let mut sys = 0xFFu8;
@@ -126,10 +164,10 @@ impl Namco51xx {
                     }
                     sys
                 }
-                1 => p1,
-                2 => p2,
+                1 => byte1,
                 _ => 0xFF,
             },
+            // Mode 0x00 / pre-init: idle bus (0xFF)
             _ => 0xFF,
         };
 

@@ -103,21 +103,21 @@ impl Sound for GalagaSound {
 
             // Voice 2 (16-bit acc/freq at nibbles 0..=3)
             0x06..=0x09 => {
-                Self::write_nibble(&mut self.voices[1].acc, (offset - 0x06) as u32, nibble)
+                Self::write_nibble(&mut self.voices[1].acc, (offset - 0x06 + 1) as u32, nibble)
             }
             0x0A => self.voices[1].waveform = (nibble & 0x07) as u8,
             0x16..=0x19 => {
-                Self::write_nibble(&mut self.voices[1].freq, (offset - 0x16) as u32, nibble)
+                Self::write_nibble(&mut self.voices[1].freq, (offset - 0x16 + 1) as u32, nibble)
             }
             0x1A => self.voices[1].volume = nibble as u8,
 
             // Voice 3 (16-bit acc/freq at nibbles 0..=3)
             0x0B..=0x0E => {
-                Self::write_nibble(&mut self.voices[2].acc, (offset - 0x0B) as u32, nibble)
+                Self::write_nibble(&mut self.voices[2].acc, (offset - 0x0B + 1) as u32, nibble)
             }
             0x0F => self.voices[2].waveform = (nibble & 0x07) as u8,
             0x1B..=0x1E => {
-                Self::write_nibble(&mut self.voices[2].freq, (offset - 0x1B) as u32, nibble)
+                Self::write_nibble(&mut self.voices[2].freq, (offset - 0x1B + 1) as u32, nibble)
             }
             0x1F => self.voices[2].volume = nibble as u8,
 

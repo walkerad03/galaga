@@ -25,8 +25,9 @@ const NATIVE_WIDTH: u32 = 224;
 const NATIVE_HEIGHT: u32 = 288;
 const CYCLES_PER_FRAME: u32 = 51_200;
 const CPU_CLOCK_HZ: f64 = 3_072_000.0;
+const AUDIO_SAMPLE_RATE: u32 = 48_000;
 
-impl GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo, GalagaSound> {
+impl GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo> {
     pub fn new(debug_mode: bool) -> Self {
         let roms = GalagaRomSet::load_embedded();
 
@@ -34,9 +35,8 @@ impl GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo, GalagaSound> {
             cpu1: Z80::new(),
             cpu2: Z80::new(),
             cpu3: Z80::new(),
-            bus: GalagaBus::new(&roms, 48_000),
+            bus: GalagaBus::new(&roms, AUDIO_SAMPLE_RATE),
             video: GalagaVideo::new(&roms),
-            sound: GalagaSound::new(&roms.sound_prom, 48_000),
             framebuffer: vec![0u8; 224 * 288 * 4],
             pending_vblank: false,
             total_steps: 0,
@@ -120,7 +120,7 @@ impl GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo, GalagaSound> {
     }
 }
 
-impl Emulator for GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo, GalagaSound> {
+impl Emulator for GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo> {
     fn dimensions(&self) -> (u32, u32) {
         (NATIVE_WIDTH, NATIVE_HEIGHT)
     }
@@ -178,7 +178,7 @@ impl Emulator for GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo, Galaga
     }
 
     fn drain_audio(&mut self, out: &mut Vec<f32>) {
-        out.append(&mut self.sound.sample_buffer);
+        out.append(&mut self.bus.sound.sample_buffer);
     }
 }
 

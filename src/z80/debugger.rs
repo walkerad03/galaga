@@ -305,7 +305,7 @@ fn disassemble_base(byte: u8, idx_reg: Option<(&str, i8)>) -> (String, u16) {
 
 /// Returns `(mnemonic, byte_len, active_opcode_byte)`
 pub fn disassemble_at(
-    machine: &GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo, GalagaSound>,
+    machine: &GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo>,
     addr: u16,
 ) -> (String, u16, u8) {
     let b0 = machine.bus.mem_read(addr);
@@ -336,7 +336,7 @@ pub fn disassemble_at(
 }
 
 fn format_bytes(
-    machine: &GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo, GalagaSound>,
+    machine: &GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo>,
     addr: u16,
     len: u16,
 ) -> String {
@@ -355,7 +355,7 @@ pub trait Debugger {
     fn get_cpu_state(&self) -> String;
 }
 
-impl Debugger for GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo, GalagaSound> {
+impl Debugger for GalagaMachine<Z80, GalagaBus<GalagaSound>, GalagaVideo> {
     fn get_memory_at_pc(&self) -> String {
         let center = self.cpu1.state.regs.pc.read();
         let mut addr = center.saturating_sub(10);

@@ -172,23 +172,3 @@ impl<S: Sound> Bus for GalagaBus<S> {
         self.pending_irq[self.active_cpu as usize].take()
     }
 }
-
-pub struct SoundWriteDrain<'a> {
-    entries: &'a [(u16, u8)],
-    index: usize,
-}
-
-impl Iterator for SoundWriteDrain<'_> {
-    type Item = (u16, u8);
-
-    #[inline]
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.index < self.entries.len() {
-            let item = self.entries[self.index];
-            self.index += 1;
-            Some(item)
-        } else {
-            None
-        }
-    }
-}
