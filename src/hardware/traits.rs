@@ -3,7 +3,6 @@ pub trait Bus {
     fn mem_write(&mut self, addr: u16, byte: u8);
     fn io_read(&mut self, port: u16) -> u8;
     fn io_write(&mut self, port: u16, byte: u8);
-    fn poll_irq(&mut self) -> Option<u8>;
 }
 
 pub trait Cpu {

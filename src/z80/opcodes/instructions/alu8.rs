@@ -17,6 +17,7 @@ pub fn execute<B: Bus>(y: u8, z: u8, cpu: &mut CpuState, bus: &mut B) -> u32 {
     cycles
 }
 
+#[allow(dead_code)]
 #[inline]
 pub fn execute_imm<B: Bus>(y: u8, cpu: &mut CpuState, bus: &mut B) -> u32 {
     let val = cpu.fetch_byte(bus);

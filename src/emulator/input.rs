@@ -1,6 +1,7 @@
 use winit::event::{ElementState, KeyEvent};
 use winit::keyboard::{KeyCode as WinitKey, PhysicalKey};
 
+#[allow(dead_code)]
 #[derive(PartialEq)]
 pub enum KeyCode {
     Up,

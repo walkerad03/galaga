@@ -28,11 +28,13 @@ impl PairReg {
         self.0 = (self.0 & 0xFF00) | (val as u16);
     }
 
+    #[allow(dead_code)]
     #[inline]
     pub fn high_reg(&mut self) -> HighByte<'_> {
         HighByte(self)
     }
 
+    #[allow(dead_code)]
     #[inline]
     pub fn low_reg(&mut self) -> LowByte<'_> {
         LowByte(self)
@@ -81,6 +83,7 @@ impl Register for ByteReg {
     }
 }
 
+#[allow(dead_code)]
 pub struct HighByte<'a>(&'a mut PairReg);
 
 impl Register for HighByte<'_> {
@@ -95,6 +98,7 @@ impl Register for HighByte<'_> {
     }
 }
 
+#[allow(dead_code)]
 pub struct LowByte<'a>(&'a mut PairReg);
 
 impl Register for LowByte<'_> {
@@ -132,18 +136,6 @@ pub struct Registers {
 impl Registers {
     pub fn new() -> Self {
         Self::default()
-    }
-
-    #[inline]
-    pub fn ex_af(&mut self) {
-        std::mem::swap(&mut self.main.af, &mut self.alt.af);
-    }
-
-    #[inline]
-    pub fn exx(&mut self) {
-        std::mem::swap(&mut self.main.bc, &mut self.alt.bc);
-        std::mem::swap(&mut self.main.de, &mut self.alt.de);
-        std::mem::swap(&mut self.main.hl, &mut self.alt.hl);
     }
 }
 

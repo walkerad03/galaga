@@ -175,8 +175,4 @@ impl Namco51xx {
 
         out
     }
-
-    pub fn read_status(&self) -> u8 {
-        0x10
-    }
 }

@@ -29,7 +29,6 @@ pub struct DebuggerRenderer {
     render_pipeline: wgpu::RenderPipeline,
     char_buffer: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
-    target_aspect: f32,
 }
 
 impl Renderer for DebuggerRenderer {
@@ -278,9 +277,6 @@ impl DebuggerRenderer {
             cache: None,
         });
 
-        let native_text_w = (DEBUG_COLS * GLYPH_W) as f32;
-        let native_text_h = (DEBUG_ROWS * GLYPH_H) as f32;
-
         Ok(Self {
             surface,
             device,
@@ -290,7 +286,6 @@ impl DebuggerRenderer {
             render_pipeline,
             char_buffer,
             bind_group,
-            target_aspect: native_text_w / native_text_h,
         })
     }
 }

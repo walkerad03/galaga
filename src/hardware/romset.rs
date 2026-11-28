@@ -1,5 +1,6 @@
 use crate::hardware::traits::RomSet;
 
+#[allow(dead_code)]
 pub struct GalagaRomSet {
     pub program_1: Vec<u8>,
     pub program_2: Vec<u8>,

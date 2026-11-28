@@ -25,7 +25,6 @@ pub struct GalagaBus<S: Sound> {
     pub dip_a: u8,
     pub dip_b: u8,
     pub sound: S,
-    pending_irq: [Option<u8>; 3],
     io_51xx: RefCell<Namco51xx>,
     pub ctrl_06xx: u8,
     pub cpu1_nmi_countdown: Option<u32>,
@@ -55,7 +54,6 @@ impl<S: Sound> GalagaBus<S> {
             dip_b: 0x97,
             sound: S::new(&roms.sound_prom, sample_rate),
             io_51xx: RefCell::new(Namco51xx::default()),
-            pending_irq: [None; 3],
             ctrl_06xx: 0,
             cpu1_nmi_countdown: None,
         }
@@ -176,8 +174,4 @@ impl<S: Sound> Bus for GalagaBus<S> {
     }
 
     fn io_write(&mut self, _port: u16, _byte: u8) {}
-
-    fn poll_irq(&mut self) -> Option<u8> {
-        self.pending_irq[self.active_cpu as usize].take()
-    }
 }

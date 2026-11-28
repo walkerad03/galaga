@@ -12,7 +12,6 @@ pub struct CpuState {
     pub iff1: bool,
     pub iff2: bool,
     pub im: u8, // Interrupt mode
-    pub pending_interrupt: Option<u8>,
 }
 
 impl CpuState {
@@ -23,7 +22,6 @@ impl CpuState {
             iff1: false,
             iff2: false,
             im: 1,
-            pending_interrupt: None,
         }
     }
 
